@@ -6,7 +6,7 @@
   "dependencies": ["network", "persistent_notification"],
   "after_dependencies": ["http", "recorder"],
   "codeowners": ["@pszafer"],
-  "requirements": ["bosch-thermostat-client @ https://github.com/maragath/bosch-thermostat-client-python/archive/be4d2e070bfd135fa5a0774a58505e8abde4989d.zip"],
+  "requirements": ["bosch-thermostat-client @ https://github.com/maragath/bosch-thermostat-client-python/archive/9cc2817e18bf0e97c78db94bfb57b3e7c50ed73c.zip"],
   "version": "0.29.0b3.post1",
   "zeroconf": ["_buderus._tcp.local."],
   "config_flow": true,
