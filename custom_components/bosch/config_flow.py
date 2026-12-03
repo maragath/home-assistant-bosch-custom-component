@@ -221,15 +221,25 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         optimistic_mode = self.entry.options.get("optimistic_mode", False)
         scan_interval = self.entry.options.get("scan_interval", 60)
 
-        return self.async_show_form(
-            step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional("new_stats_api", default=new_stats_api): bool,
-                    vol.Optional("optimistic_mode", default=optimistic_mode): bool,
-                    vol.Optional("scan_interval", default=scan_interval): vol.All(
-                        vol.Coerce(int), vol.Range(min=30, max=3600)
-                    ),
-                }
+        schema = {
+            vol.Optional("new_stats_api", default=new_stats_api): bool,
+            vol.Optional("optimistic_mode", default=optimistic_mode): bool,
+            vol.Optional("scan_interval", default=scan_interval): vol.All(
+                vol.Coerce(int), vol.Range(min=30, max=3600)
             ),
-        )
+        }
+        if (
+            self.entry.data.get(CONF_DEVICE_TYPE) == NEFIT
+            and self.entry.data.get(CONF_PROTOCOL) == XMPP
+        ):
+            # Optional local XMPP server (host:port, no TLS); empty = Bosch cloud.
+            schema[
+                vol.Optional(
+                    "xmpp_server",
+                    description={
+                        "suggested_value": self.entry.options.get("xmpp_server", "")
+                    },
+                )
+            ] = str
+
+        return self.async_show_form(step_id="init", data_schema=vol.Schema(schema))

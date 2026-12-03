@@ -10,6 +10,7 @@ from typing import Any, TYPE_CHECKING
 from bosch_thermostat_client import easycontrol_ssl_context
 from bosch_thermostat_client.const import HTTP, XMPP
 from bosch_thermostat_client.const.easycontrol import EASYCONTROL
+from bosch_thermostat_client.const.nefit import NEFIT
 from bosch_thermostat_client.exceptions import (
     DeviceConnectionError,
     DeviceException,
@@ -141,6 +142,11 @@ class BoschGatewayEntry:
             if self._protocol == HTTP
             else None
         )
+        extra = {}
+        xmpp_server = (self.config_entry.options.get("xmpp_server") or "").strip()
+        if xmpp_server and self._device_type == NEFIT and self._protocol == XMPP:
+            _LOGGER.info("Using local XMPP server %s instead of the Bosch cloud.", xmpp_server)
+            extra["xmpp_server"] = xmpp_server
         self.gateway = BoschGatewayClass(
             session=session,
             session_type=self._protocol,
@@ -149,6 +155,7 @@ class BoschGatewayEntry:
             access_token=self._access_token,
             password=self._password,
             ssl_context=ssl_context,
+            **extra,
         )
 
         if await self.async_init_bosch():

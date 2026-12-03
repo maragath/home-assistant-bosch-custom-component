@@ -47,7 +47,8 @@
             "data": {
               "new_stats_api": "Use new statistic API",
               "optimistic_mode": "Use optimistic mode for some functions (currently CT200 Operation mode set).",
-              "scan_interval": "Scan interval (seconds)"
+              "scan_interval": "Scan interval (seconds)",
+              "xmpp_server": "Local XMPP server, host:port (NEFIT only, no TLS). Empty: Bosch cloud"
             }
           }
         }
