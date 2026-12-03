@@ -7,6 +7,7 @@ if TYPE_CHECKING:
     from .coordinator import BoschDataUpdateCoordinator
 
 from bosch_thermostat_client.const import HVAC_HEAT, HVAC_OFF, SETPOINT
+from bosch_thermostat_client.const.nefit import NEFIT
 from homeassistant.components.climate import ClimateEntity
 from homeassistant.components.climate.const import (
     HVACAction,
@@ -16,8 +17,10 @@ from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import callback
 
 from .bosch_entity import BoschClimateWaterEntity
+from .nefit_extras import NefitExtras
 from .const import (
     BOSCH_STATE,
+    CONF_DEVICE_TYPE,
     DOMAIN,
     BOSCH_GATEWAY_ENTRY,
     SWITCHPOINT,
@@ -35,7 +38,8 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     entry = data[BOSCH_GATEWAY_ENTRY]
     coordinator = entry.coordinator
     optimistic_mode = config_entry.options.get("optimistic_mode", False)
-    
+    is_nefit = config_entry.data.get(CONF_DEVICE_TYPE) == NEFIT
+
     entities = [
         BoschThermostat(
             coordinator=coordinator,
@@ -43,6 +47,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
             bosch_object=hc,
             gateway=entry.gateway,
             optimistic_mode=optimistic_mode,
+            nefit_extras=NefitExtras(entry.gateway, hc) if is_nefit else None,
         )
         for hc in entry.gateway.heating_circuits
     ]
@@ -58,8 +63,9 @@ class BoschThermostat(BoschClimateWaterEntity, ClimateEntity):
         coordinator: BoschDataUpdateCoordinator, 
         uuid: str, 
         bosch_object: Any, 
-        gateway: Any, 
-        optimistic_mode: bool = False
+        gateway: Any,
+        optimistic_mode: bool = False,
+        nefit_extras: NefitExtras | None = None,
     ) -> None:
         """Initialize the thermostat."""
         self._name_prefix = (
@@ -71,6 +77,8 @@ class BoschThermostat(BoschClimateWaterEntity, ClimateEntity):
         self._optimistic_hvac_mode: str | None = None
         self._optimistic_target_temperature: float | None = None
         self._is_enabled = True
+        # NEFIT: boiler state on the dial and override presets.
+        self._nefit = nefit_extras
 
         super().__init__(
             coordinator=coordinator, uuid=uuid, bosch_object=bosch_object, gateway=gateway
@@ -96,9 +104,20 @@ class BoschThermostat(BoschClimateWaterEntity, ClimateEntity):
         """Return the list of supported features."""
         return ClimateEntityFeature.TARGET_TEMPERATURE | (
             ClimateEntityFeature.PRESET_MODE
-            if self._bosch_object.support_presets
+            if self._nefit or self._bosch_object.support_presets
             else 0
         )
+
+    def _register_with_coordinator(self) -> None:
+        """Also poll the boiler indicator, even if its sensor is disabled."""
+        super()._register_with_coordinator()
+        if self._nefit and self._nefit.boiler_sensor is not None:
+            self.coordinator.register_object(self._nefit.boiler_sensor)
+
+    def _unregister_from_coordinator(self) -> None:
+        if self._nefit and self._nefit.boiler_sensor is not None:
+            self.coordinator.unregister_object(self._nefit.boiler_sensor)
+        super()._unregister_from_coordinator()
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -154,6 +173,9 @@ class BoschThermostat(BoschClimateWaterEntity, ClimateEntity):
     @property
     def hvac_action(self):
         """Hvac action."""
+        if self._nefit:
+            action = self._nefit.hvac_action
+            return HVACAction(action) if action else None
         hvac_action = self._bosch_object.hvac_action
         if hvac_action == HVAC_HEAT:
             return HVACAction.HEATING
@@ -187,14 +209,21 @@ class BoschThermostat(BoschClimateWaterEntity, ClimateEntity):
     @property
     def preset_modes(self):
         """Return available preset modes."""
+        if self._nefit:
+            return self._nefit.preset_modes
         return self._bosch_object.preset_modes
 
     @property
     def preset_mode(self):
         """Return current preset mode."""
+        if self._nefit:
+            return self._nefit.preset_mode
         return self._bosch_object.preset_mode
 
     async def async_set_preset_mode(self, preset_mode):
         """Set new target preset mode."""
-        await self._bosch_object.set_preset_mode(preset_mode)
+        if self._nefit:
+            await self._nefit.set_preset_mode(preset_mode, self.target_temperature)
+        else:
+            await self._bosch_object.set_preset_mode(preset_mode)
         await self.coordinator.async_request_refresh()
